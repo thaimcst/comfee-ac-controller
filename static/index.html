@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Comfee AC Control — Điều khiển máy lạnh Wi-Fi &amp; UART</title>
+  <meta name="description" content="Phần mềm web nội bộ điều khiển máy lạnh Comfee (Midea) qua Wi-Fi/LAN và UART, hỗ trợ hẹn giờ, lịch chạy, biểu đồ nhiệt độ và giả lập." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230284c7'/%3E%3Cpath d='M16 6v20M6 16h20M8.9 8.9l14.2 14.2M23.1 8.9L8.9 23.1' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body data-mode="cool" data-power="on">
+  <div class="app-shell">
+    <!-- Sidebar / Device Rail -->
+    <aside class="sidebar" aria-label="Danh sách máy lạnh">
+      <div class="brand-header">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>Comfee Control</h1>
+          <span class="brand-sub">Wi-Fi/LAN &amp; UART 9600</span>
+        </div>
+        <button id="btn-theme-toggle" class="icon-btn" type="button" title="Đổi giao diện sáng/tối" aria-label="Đổi giao diện sáng/tối">
+          <svg id="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg id="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" style="display:none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
+
+      <div class="sidebar-section-head">
+        <span>Thiết bị (<strong id="device-count">0</strong>)</span>
+        <button id="btn-open-add-modal" class="btn-primary btn-sm" type="button">
+          + Thêm / Dò máy
+        </button>
+      </div>
+
+      <div id="device-list" class="device-list" role="listbox" aria-label="Chọn máy lạnh">
+        <!-- Populated dynamically -->
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="connection-legend">
+          <span class="legend-item"><i class="dot dot-lan"></i>LAN</span>
+          <span class="legend-item"><i class="dot dot-uart"></i>UART</span>
+          <span class="legend-item"><i class="dot dot-mock"></i>Giả lập</span>
+        </div>
+        <div class="server-clock mono" id="server-clock">--:--:--</div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-workspace">
+      <!-- Empty state if all devices deleted -->
+      <section id="empty-state" class="empty-state" hidden>
+        <div class="empty-card">
+          <h2>Chưa có máy lạnh nào</h2>
+          <p>Dò tìm máy lạnh Comfee trong mạng Wi-Fi, kết nối qua cổng UART 9600 8N1 hoặc tạo máy giả lập để dùng thử ngay.</p>
+          <button id="btn-empty-add" class="btn-primary" type="button">+ Thêm máy lạnh đầu tiên</button>
+        </div>
+      </section>
+
+      <!-- Active Device Workspace -->
+      <div id="device-workspace" class="workspace-inner">
+        <!-- Device Top Bar -->
+        <header class="device-topbar">
+          <div class="device-title-block">
+            <div class="device-title-row">
+              <h2 id="active-device-name">—</h2>
+              <span id="active-conn-badge" class="badge badge-mock">Giả lập</span>
+              <span id="active-online-badge" class="status-pill status-online">Trực tuyến</span>
+            </div>
+            <p id="active-device-meta" class="device-meta">—</p>
+          </div>
+          <div class="topbar-actions">
+            <button id="btn-refresh-device" class="btn-secondary" type="button" title="Đọc lại trạng thái từ máy">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+              <span>Làm mới</span>
+            </button>
+            <button id="btn-edit-device" class="btn-secondary" type="button" title="Sửa cấu hình kết nối">Cấu hình</button>
+            <button id="btn-delete-device" class="btn-ghost-danger" type="button" title="Xóa thiết bị">Xóa</button>
+          </div>
+        </header>
+
+        <!-- Primary Navigation Tabs -->
+        <nav class="tab-nav" role="tablist" aria-label="Chức năng điều khiển">
+          <button class="tab-btn active" role="tab" aria-selected="true" data-tab="control" id="tab-control">Điều khiển</button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-tab="automation" id="tab-automation">Hẹn giờ &amp; Lịch chạy</button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-tab="telemetry" id="tab-telemetry">Biểu đồ nhiệt độ</button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-tab="protocol" id="tab-protocol">Kỹ thuật UART</button>
+        </nav>
+
+        <!-- Active countdown banner -->
+        <div id="active-timer-banner" class="timer-banner" hidden>
+          <div class="timer-banner-text">
+            <span class="timer-dot"></span>
+            <span id="timer-banner-label">Hẹn giờ đang chạy</span>
+          </div>
+          <button id="btn-cancel-banner-timer" class="btn-sm btn-secondary" type="button">Hủy hẹn giờ</button>
+        </div>
+
+        <!-- TAB 1: CONTROL -->
+        <section id="panel-control" class="tab-panel active" role="tabpanel" aria-labelledby="tab-control">
+          <div class="control-grid">
+            <!-- Thermostat Hero Card -->
+            <div class="card thermostat-card">
+              <div class="thermostat-head">
+                <div>
+                  <span class="eyebrow">NHIỆT ĐỘ MỤC TIÊU</span>
+                  <div class="mode-caption" id="hero-mode-caption">Chế độ Lạnh</div>
+                </div>
+                <button id="btn-power-toggle" class="power-switch" type="button" aria-pressed="true" aria-label="Bật hoặc tắt máy lạnh">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+                  <span id="power-switch-text">Đang bật</span>
+                </button>
+              </div>
+
+              <div class="dial-stage">
+                <div class="dial-wrapper" id="thermostat-dial" role="slider" tabindex="0" aria-label="Điều chỉnh nhiệt độ đặt" aria-valuemin="16" aria-valuemax="30" aria-valuenow="25">
+                  <svg viewBox="0 0 260 260" class="dial-svg" id="dial-svg">
+                    <g id="dial-ticks"></g>
+                    <path id="dial-track" class="dial-track" fill="none" stroke-width="14" stroke-linecap="round" />
+                    <path id="dial-progress" class="dial-progress" fill="none" stroke-width="14" stroke-linecap="round" />
+                    <circle id="dial-thumb" class="dial-thumb" r="12" cx="130" cy="30" />
+                  </svg>
+                  <div class="dial-readout">
+                    <div class="dial-temp mono" id="dial-temp-value">25.0<span class="unit">°C</span></div>
+                    <div class="dial-sub" id="dial-delta-text">Trong phòng 26.2°C</div>
+                  </div>
+                </div>
+
+                <div class="temp-steppers">
+                  <button id="btn-temp-down" class="stepper-btn" type="button" aria-label="Giảm 0.5 độ C">− 0.5°</button>
+                  <div class="temp-presets">
+                    <button class="preset-chip" type="button" data-temp="24">24°</button>
+                    <button class="preset-chip" type="button" data-temp="26">26°</button>
+                    <button class="preset-chip" type="button" data-temp="27">27°</button>
+                  </div>
+                  <button id="btn-temp-up" class="stepper-btn" type="button" aria-label="Tăng 0.5 độ C">+ 0.5°</button>
+                </div>
+              </div>
+
+              <div class="ambient-strip">
+                <div class="ambient-metric">
+                  <span class="ambient-label">Nhiệt độ phòng</span>
+                  <strong class="ambient-val mono" id="metric-indoor">--.-°C</strong>
+                </div>
+                <div class="ambient-divider"></div>
+                <div class="ambient-metric">
+                  <span class="ambient-label">Ngoài trời</span>
+                  <strong class="ambient-val mono" id="metric-outdoor">--.-°C</strong>
+                </div>
+                <div class="ambient-divider"></div>
+                <div class="ambient-metric">
+                  <span class="ambient-label">Quạt hiện tại</span>
+                  <strong class="ambient-val" id="metric-fan">Tự động</strong>
+                </div>
+              </div>
+            </div>
+
+            <!-- Controls Stack -->
+            <div class="controls-column">
+              <!-- Operation Mode -->
+              <div class="card control-card">
+                <div class="card-head">
+                  <h3>Chế độ vận hành</h3>
+                  <span class="card-hint">Byte 2 · Bit 5–7</span>
+                </div>
+                <div class="mode-grid" id="mode-selector">
+                  <button class="mode-btn" type="button" data-mode="auto">
+                    <span class="mode-name">Tự động</span>
+                    <span class="mode-code">Auto</span>
+                  </button>
+                  <button class="mode-btn" type="button" data-mode="cool">
+                    <span class="mode-name">Làm lạnh</span>
+                    <span class="mode-code">Cool</span>
+                  </button>
+                  <button class="mode-btn" type="button" data-mode="dry">
+                    <span class="mode-name">Hút ẩm</span>
+                    <span class="mode-code">Dry</span>
+                  </button>
+                  <button class="mode-btn" type="button" data-mode="heat">
+                    <span class="mode-name">Sưởi ấm</span>
+                    <span class="mode-code">Heat</span>
+                  </button>
+                  <button class="mode-btn" type="button" data-mode="fan_only">
+                    <span class="mode-name">Chỉ quạt</span>
+                    <span class="mode-code">Fan</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Fan Speed -->
+              <div class="card control-card">
+                <div class="card-head">
+                  <h3>Tốc độ quạt</h3>
+                  <span class="card-hint">Byte 3 · 20–102</span>
+                </div>
+                <div class="segmented-grid cols-6" id="fan-selector">
+                  <button class="seg-btn" type="button" data-fan="silent">Êm<span>20%</span></button>
+                  <button class="seg-btn" type="button" data-fan="low">Thấp<span>40%</span></button>
+                  <button class="seg-btn" type="button" data-fan="medium">Vừa<span>60%</span></button>
+                  <button class="seg-btn" type="button" data-fan="high">Cao<span>80%</span></button>
+                  <button class="seg-btn" type="button" data-fan="turbo">Turbo<span>100%</span></button>
+                  <button class="seg-btn" type="button" data-fan="auto">Tự động<span>Auto</span></button>
+                </div>
+              </div>
+
+              <!-- Swing Mode -->
+              <div class="card control-card">
+                <div class="card-head">
+                  <h3>Đảo gió</h3>
+                  <span class="card-hint">Byte 7 · 0 / C / 3 / F</span>
+                </div>
+                <div class="segmented-grid cols-4" id="swing-selector">
+                  <button class="seg-btn" type="button" data-swing="off">Tắt</button>
+                  <button class="seg-btn" type="button" data-swing="vertical">Đảo dọc</button>
+                  <button class="seg-btn" type="button" data-swing="horizontal">Đảo ngang</button>
+                  <button class="seg-btn" type="button" data-swing="both">Cả hai chiều</button>
+                </div>
+              </div>
+
+              <!-- Extra Toggles -->
+              <div class="card control-card">
+                <div class="card-head">
+                  <h3>Tiện ích mở rộng</h3>
+                  <span class="card-hint">Tiết kiệm &amp; ban đêm</span>
+                </div>
+                <div class="toggle-grid">
+                  <button class="feature-toggle" type="button" id="toggle-eco" data-feature="eco">
+                    <span class="ft-title">ECO</span>
+                    <span class="ft-sub">Tiết kiệm điện</span>
+                  </button>
+                  <button class="feature-toggle" type="button" id="toggle-sleep" data-feature="sleep">
+                    <span class="ft-title">Ngủ êm</span>
+                    <span class="ft-sub">Giảm ồn &amp; tăng dần</span>
+                  </button>
+                  <button class="feature-toggle" type="button" id="toggle-turbo" data-feature="turbo">
+                    <span class="ft-title">Làm lạnh nhanh</span>
+                    <span class="ft-sub">Turbo boost</span>
+                  </button>
+                  <button class="feature-toggle" type="button" id="toggle-display" data-feature="display_on">
+                    <span class="ft-title">Đèn LED</span>
+                    <span class="ft-sub">Màn hình dàn lạnh</span>
+                  </button>
+                  <button class="feature-toggle" type="button" id="toggle-beep" data-feature="beep">
+                    <span class="ft-title">Tiếng bíp</span>
+                    <span class="ft-sub">Âm báo khi bấm</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: TIMERS & SCHEDULES -->
+        <section id="panel-automation" class="tab-panel" role="tabpanel" aria-labelledby="tab-automation">
+          <div class="automation-grid">
+            <!-- Quick Countdown Timer -->
+            <div class="card">
+              <div class="card-head">
+                <h3>Hẹn giờ đếm ngược</h3>
+                <span class="card-hint">Thực thi tự động trên máy chủ nội bộ</span>
+              </div>
+              <form id="timer-form" class="stack-form">
+                <div class="form-row">
+                  <div class="form-field">
+                    <label for="timer-action">Hành động</label>
+                    <select id="timer-action">
+                      <option value="off">Tắt máy lạnh</option>
+                      <option value="on">Bật máy lạnh</option>
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label for="timer-minutes">Sau bao nhiêu phút</label>
+                    <input id="timer-minutes" type="number" min="1" max="1440" value="60" required />
+                  </div>
+                </div>
+                <div class="quick-minutes">
+                  <button type="button" class="preset-chip" data-mins="15">15 phút</button>
+                  <button type="button" class="preset-chip" data-mins="30">30 phút</button>
+                  <button type="button" class="preset-chip" data-mins="60">1 giờ</button>
+                  <button type="button" class="preset-chip" data-mins="120">2 giờ</button>
+                  <button type="button" class="preset-chip" data-mins="240">4 giờ</button>
+                </div>
+                <div id="timer-on-options" class="form-row" hidden>
+                  <div class="form-field">
+                    <label for="timer-mode">Chế độ khi bật</label>
+                    <select id="timer-mode">
+                      <option value="cool">Làm lạnh (Cool)</option>
+                      <option value="auto">Tự động (Auto)</option>
+                      <option value="dry">Hút ẩm (Dry)</option>
+                      <option value="heat">Sưởi ấm (Heat)</option>
+                      <option value="fan_only">Chỉ quạt (Fan)</option>
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label for="timer-temp">Nhiệt độ (°C)</label>
+                    <input id="timer-temp" type="number" min="16" max="30" step="0.5" value="26" />
+                  </div>
+                </div>
+                <button type="submit" class="btn-primary">Đặt hẹn giờ</button>
+              </form>
+
+              <div class="sub-list-head">Hẹn giờ đang chạy</div>
+              <div id="timers-list" class="item-list"></div>
+            </div>
+
+            <!-- Weekly Schedules -->
+            <div class="card">
+              <div class="card-head">
+                <h3>Lịch chạy theo khung giờ</h3>
+                <button id="btn-toggle-schedule-form" class="btn-secondary btn-sm" type="button">+ Thêm lịch</button>
+              </div>
+
+              <form id="schedule-form" class="stack-form schedule-drawer" hidden>
+                <div class="form-row">
+                  <div class="form-field">
+                    <label for="sched-name">Tên lịch</label>
+                    <input id="sched-name" type="text" placeholder="Ví dụ: Bật trước khi đi ngủ" required />
+                  </div>
+                  <div class="form-field">
+                    <label for="sched-time">Giờ thực thi</label>
+                    <input id="sched-time" type="time" value="22:00" required />
+                  </div>
+                </div>
+
+                <div class="form-field">
+                  <label>Các ngày trong tuần</label>
+                  <div class="days-picker" id="sched-days">
+                    <button type="button" class="day-chip active" data-day="0">T2</button>
+                    <button type="button" class="day-chip active" data-day="1">T3</button>
+                    <button type="button" class="day-chip active" data-day="2">T4</button>
+                    <button type="button" class="day-chip active" data-day="3">T5</button>
+                    <button type="button" class="day-chip active" data-day="4">T6</button>
+                    <button type="button" class="day-chip active" data-day="5">T7</button>
+                    <button type="button" class="day-chip active" data-day="6">CN</button>
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <div class="form-field">
+                    <label for="sched-power">Nguồn</label>
+                    <select id="sched-power">
+                      <option value="on">Bật máy</option>
+                      <option value="off">Tắt máy</option>
+                    </select>
+                  </div>
+                  <div class="form-field sched-on-only">
+                    <label for="sched-mode">Chế độ</label>
+                    <select id="sched-mode">
+                      <option value="cool">Làm lạnh</option>
+                      <option value="auto">Tự động</option>
+                      <option value="dry">Hút ẩm</option>
+                      <option value="heat">Sưởi ấm</option>
+                      <option value="fan_only">Chỉ quạt</option>
+                    </select>
+                  </div>
+                  <div class="form-field sched-on-only">
+                    <label for="sched-temp">Nhiệt độ (°C)</label>
+                    <input id="sched-temp" type="number" min="16" max="30" step="0.5" value="26" />
+                  </div>
+                </div>
+
+                <div class="form-row sched-on-only">
+                  <div class="form-field">
+                    <label for="sched-fan">Quạt</label>
+                    <select id="sched-fan">
+                      <option value="auto">Tự động</option>
+                      <option value="silent">Êm (20%)</option>
+                      <option value="low">Thấp (40%)</option>
+                      <option value="medium">Vừa (60%)</option>
+                      <option value="high">Cao (80%)</option>
+                      <option value="turbo">Turbo (100%)</option>
+                    </select>
+                  </div>
+                  <div class="form-field checkbox-row">
+                    <label><input type="checkbox" id="sched-sleep" /> Chế độ ngủ êm</label>
+                    <label><input type="checkbox" id="sched-eco" /> Chế độ ECO</label>
+                  </div>
+                </div>
+
+                <div class="form-actions">
+                  <button type="button" id="btn-cancel-schedule" class="btn-secondary">Đóng</button>
+                  <button type="submit" class="btn-primary">Lưu lịch chạy</button>
+                </div>
+              </form>
+
+              <div id="schedules-list" class="item-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: TELEMETRY CHART -->
+        <section id="panel-telemetry" class="tab-panel" role="tabpanel" aria-labelledby="tab-telemetry">
+          <div class="card telemetry-card">
+            <div class="telemetry-toolbar">
+              <div>
+                <h3>Biểu đồ nhiệt độ phòng &amp; ngoài trời</h3>
+                <p class="card-hint">Tự động ghi nhận mỗi lần làm mới hoặc thay đổi trạng thái</p>
+              </div>
+              <div class="range-pills" id="telemetry-range">
+                <button type="button" class="range-btn" data-hours="1">1 giờ</button>
+                <button type="button" class="range-btn" data-hours="6">6 giờ</button>
+                <button type="button" class="range-btn active" data-hours="24">24 giờ</button>
+                <button type="button" class="range-btn" data-hours="168">7 ngày</button>
+              </div>
+            </div>
+
+            <div class="kpi-strip">
+              <div class="kpi-box">
+                <span class="kpi-label">Phòng (Hiện tại / TB)</span>
+                <strong class="kpi-val mono" id="kpi-indoor">-- / -- °C</strong>
+              </div>
+              <div class="kpi-box">
+                <span class="kpi-label">Phòng (Thấp – Cao)</span>
+                <strong class="kpi-val mono" id="kpi-indoor-range">-- – -- °C</strong>
+              </div>
+              <div class="kpi-box">
+                <span class="kpi-label">Ngoài trời (TB / Cao nhất)</span>
+                <strong class="kpi-val mono" id="kpi-outdoor">-- / -- °C</strong>
+              </div>
+              <div class="kpi-box">
+                <span class="kpi-label">Tỷ lệ máy chạy</span>
+                <strong class="kpi-val mono" id="kpi-runtime">--%</strong>
+              </div>
+            </div>
+
+            <div class="chart-legend">
+              <span class="cl-item"><i class="swatch swatch-indoor"></i>Nhiệt độ phòng</span>
+              <span class="cl-item"><i class="swatch swatch-outdoor"></i>Ngoài trời</span>
+              <span class="cl-item"><i class="swatch swatch-target"></i>Nhiệt độ đặt</span>
+              <span class="cl-item"><i class="swatch swatch-power"></i>Máy đang bật</span>
+            </div>
+
+            <div class="chart-stage" id="chart-stage">
+              <svg id="temp-chart-svg" class="temp-chart-svg" viewBox="0 0 860 320" preserveAspectRatio="none"></svg>
+              <div id="chart-tooltip" class="chart-tooltip" hidden></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: UART PROTOCOL LAB -->
+        <section id="panel-protocol" class="tab-panel" role="tabpanel" aria-labelledby="tab-protocol">
+          <div class="protocol-grid">
+            <div class="card">
+              <div class="card-head">
+                <h3>Khung UART trực tiếp của thiết bị</h3>
+                <span class="card-hint">9600 8N1 · CRC-8 Maxim · Checksum bù hai</span>
+              </div>
+
+              <div class="hex-block">
+                <div class="hex-block-head">
+                  <span>TX — Gói gửi đi gần nhất (Lệnh 0x02 / 0x03)</span>
+                  <button type="button" class="btn-sm btn-secondary" id="btn-inspect-tx">Phân tích TX</button>
+                </div>
+                <pre class="hex-code mono" id="live-tx-hex">—</pre>
+              </div>
+
+              <div class="hex-block">
+                <div class="hex-block-head">
+                  <span>RX — Gói phản hồi gần nhất (Dữ liệu C0)</span>
+                  <button type="button" class="btn-sm btn-secondary" id="btn-inspect-rx">Phân tích RX</button>
+                </div>
+                <pre class="hex-code mono" id="live-rx-hex">—</pre>
+              </div>
+
+              <div class="safety-callout">
+                <strong>Lưu ý an toàn phần cứng UART:</strong>
+                <ul>
+                  <li>Cấu hình chuẩn: <code>9600 baud, 8N1</code>, mức điện áp <strong>5V</strong> trên cổng dongle máy lạnh Comfee.</li>
+                  <li>Mạch ESP32 / ESP8266 dùng logic <strong>3.3V</strong> — bắt buộc qua mạch chuyển mức logic (Level Shifter 5V ↔ 3.3V).</li>
+                  <li>Luôn <strong>ngắt cầu dao điện máy lạnh</strong> trước khi cắm/rút dây UART.</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3>Bộ giải mã &amp; kiểm tra khung Hex</h3>
+                <div class="inline-actions">
+                  <button type="button" class="btn-sm btn-secondary" id="btn-load-query-sample">Nạp lệnh đọc mẫu</button>
+                  <button type="button" class="btn-sm btn-secondary" id="btn-load-control-sample">Nạp lệnh điều khiển</button>
+                </div>
+              </div>
+
+              <form id="inspect-form" class="stack-form">
+                <label for="inspect-hex-input">Nhập chuỗi byte Hex (bắt đầu bằng <code>AA</code>)</label>
+                <textarea id="inspect-hex-input" rows="3" class="mono" placeholder="AA 21 AC 8D 00 00 00 00 00 03 ..."></textarea>
+                <button type="submit" class="btn-primary">Kiểm tra &amp; giải mã</button>
+              </form>
+
+              <div id="inspect-result" class="inspect-result" hidden></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- MODAL: Add / Discover / Edit Device -->
+  <div id="device-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <h3 id="modal-title">Thêm máy lạnh Comfee</h3>
+        <button id="btn-close-modal" class="icon-btn" type="button" aria-label="Đóng">✕</button>
+      </div>
+
+      <div class="modal-tabs" id="modal-tabs">
+        <button type="button" class="mtab active" data-mtab="discover">Dò Wi-Fi / LAN</button>
+        <button type="button" class="mtab" data-mtab="uart">Kết nối UART</button>
+        <button type="button" class="mtab" data-mtab="lan-manual">LAN thủ công</button>
+        <button type="button" class="mtab" data-mtab="mock">Máy giả lập</button>
+      </div>
+
+      <!-- Modal Tab 1: LAN Discovery -->
+      <div class="modal-body mtab-panel active" id="mtab-discover">
+        <p class="modal-desc">Quét mạng nội bộ qua UDP cổng 6445 &amp; 20086 bằng <code>msmart-ng</code>. Nếu máy dùng giao thức V3, có thể nhập tài khoản Midea/MSmartHome/NetHome Plus để tự lấy Token &amp; Key một lần.</p>
+        <form id="discover-lan-form" class="stack-form">
+          <div class="form-row">
+            <div class="form-field">
+              <label for="disc-target">Địa chỉ quét (Broadcast hoặc IP cụ thể)</label>
+              <input id="disc-target" type="text" value="255.255.255.255" />
+            </div>
+            <div class="form-field">
+              <label for="disc-timeout">Thời gian quét (giây)</label>
+              <input id="disc-timeout" type="number" min="1" max="15" value="4" />
+            </div>
+          </div>
+          <details class="optional-details">
+            <summary>Tùy chọn lấy Token/Key tự động cho máy V3 (qua Cloud)</summary>
+            <div class="form-row" style="margin-top:10px">
+              <div class="form-field">
+                <label for="disc-account">Email / Tài khoản Midea</label>
+                <input id="disc-account" type="text" autocomplete="off" placeholder="Không bắt buộc" />
+              </div>
+              <div class="form-field">
+                <label for="disc-password">Mật khẩu</label>
+                <input id="disc-password" type="password" autocomplete="off" placeholder="Không bắt buộc" />
+              </div>
+            </div>
+          </details>
+          <button type="submit" id="btn-run-discover" class="btn-primary">Bắt đầu dò máy trên Wi-Fi</button>
+        </form>
+        <div id="discover-results" class="discover-results"></div>
+      </div>
+
+      <!-- Modal Tab 2: UART -->
+      <div class="modal-body mtab-panel" id="mtab-uart">
+        <p class="modal-desc">Kết nối trực tiếp cổng dongle máy lạnh Comfee qua cáp USB-UART hoặc mạch cầu nối UART (9600 8N1, mức 5V).</p>
+        <form id="add-uart-form" class="stack-form">
+          <div class="form-row">
+            <div class="form-field">
+              <label for="uart-name">Tên máy lạnh</label>
+              <input id="uart-name" type="text" placeholder="Comfee UART Phòng ngủ" required />
+            </div>
+            <div class="form-field">
+              <label for="uart-room">Phòng</label>
+              <input id="uart-room" type="text" value="Phòng ngủ" required />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-field">
+              <label for="uart-port-select">Cổng Serial có sẵn</label>
+              <div class="input-with-btn">
+                <select id="uart-port-select"></select>
+                <button type="button" id="btn-scan-serial" class="btn-secondary btn-sm">Quét cổng</button>
+              </div>
+            </div>
+            <div class="form-field">
+              <label for="uart-port-manual">Hoặc nhập đường dẫn cổng</label>
+              <input id="uart-port-manual" type="text" placeholder="/dev/ttyUSB0 hoặc COM3" />
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="uart-baudrate">Tốc độ Baud (mặc định 9600 8N1)</label>
+            <input id="uart-baudrate" type="number" value="9600" required />
+          </div>
+          <button type="submit" class="btn-primary">Lưu máy lạnh UART</button>
+        </form>
+      </div>
+
+      <!-- Modal Tab 3: Manual LAN -->
+      <div class="modal-body mtab-panel" id="mtab-lan-manual">
+        <form id="add-lan-form" class="stack-form">
+          <div class="form-row">
+            <div class="form-field">
+              <label for="lan-name">Tên máy lạnh</label>
+              <input id="lan-name" type="text" placeholder="Comfee Phòng khách" required />
+            </div>
+            <div class="form-field">
+              <label for="lan-room">Phòng</label>
+              <input id="lan-room" type="text" value="Phòng khách" required />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-field">
+              <label for="lan-ip">Địa chỉ IP máy lạnh</label>
+              <input id="lan-ip" type="text" placeholder="192.168.1.50" required />
+            </div>
+            <div class="form-field">
+              <label for="lan-port">Cổng TCP</label>
+              <input id="lan-port" type="number" value="6444" required />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-field">
+              <label for="lan-device-id">Device ID (số nguyên)</label>
+              <input id="lan-device-id" type="text" placeholder="123456789012345" required />
+            </div>
+            <div class="form-field">
+              <label for="lan-version">Phiên bản giao thức</label>
+              <select id="lan-version">
+                <option value="3">V3 (8370 + Token/Key)</option>
+                <option value="2">V2 (Không cần Token/Key)</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row" id="lan-v3-fields">
+            <div class="form-field">
+              <label for="lan-token">Token (hex, cho V3)</label>
+              <input id="lan-token" type="text" class="mono" placeholder="Chuỗi hex Token từ msmart-ng" />
+            </div>
+            <div class="form-field">
+              <label for="lan-key">Key (hex, cho V3)</label>
+              <input id="lan-key" type="text" class="mono" placeholder="Chuỗi hex Key từ msmart-ng" />
+            </div>
+          </div>
+          <button type="submit" class="btn-primary">Lưu máy lạnh Wi-Fi/LAN</button>
+        </form>
+      </div>
+
+      <!-- Modal Tab 4: Mock / Simulator -->
+      <div class="modal-body mtab-panel" id="mtab-mock">
+        <p class="modal-desc">Tạo máy lạnh Comfee ảo mô phỏng thay đổi nhiệt độ phòng theo thời gian thực và sinh khung hex UART thật để kiểm thử giao diện, lịch chạy và bộ giải mã.</p>
+        <form id="add-mock-form" class="stack-form">
+          <div class="form-row">
+            <div class="form-field">
+              <label for="mock-name">Tên máy giả lập</label>
+              <input id="mock-name" type="text" placeholder="Comfee Phòng làm việc (Demo)" required />
+            </div>
+            <div class="form-field">
+              <label for="mock-room">Phòng</label>
+              <input id="mock-room" type="text" value="Phòng làm việc" required />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-field">
+              <label for="mock-indoor">Nhiệt độ phòng ban đầu (°C)</label>
+              <input id="mock-indoor" type="number" step="0.5" min="16" max="40" value="30.0" required />
+            </div>
+            <div class="form-field">
+              <label for="mock-outdoor">Nhiệt độ ngoài trời (°C)</label>
+              <input id="mock-outdoor" type="number" step="0.5" min="10" max="48" value="35.0" required />
+            </div>
+          </div>
+          <button type="submit" class="btn-primary">Tạo máy giả lập</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Edit Existing Device -->
+  <div id="edit-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-head">
+        <h3 id="edit-modal-title">Cấu hình thiết bị</h3>
+        <button id="btn-close-edit-modal" class="icon-btn" type="button" aria-label="Đóng">✕</button>
+      </div>
+      <form id="edit-device-form" class="modal-body stack-form">
+        <div class="form-row">
+          <div class="form-field">
+            <label for="edit-name">Tên máy</label>
+            <input id="edit-name" type="text" required />
+          </div>
+          <div class="form-field">
+            <label for="edit-room">Phòng</label>
+            <input id="edit-room" type="text" required />
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="edit-conn-type">Phương thức kết nối</label>
+          <select id="edit-conn-type">
+            <option value="lan">Wi-Fi / LAN (msmart-ng)</option>
+            <option value="uart">UART (Serial 9600 8N1)</option>
+            <option value="mock">Giả lập (Demo/Mock)</option>
+          </select>
+        </div>
+        <div id="edit-lan-group" class="stack-form">
+          <div class="form-row">
+            <div class="form-field">
+              <label for="edit-ip">IP</label>
+              <input id="edit-ip" type="text" />
+            </div>
+            <div class="form-field">
+              <label for="edit-port">Cổng TCP</label>
+              <input id="edit-port" type="number" value="6444" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-field">
+              <label for="edit-dev-id">Device ID</label>
+              <input id="edit-dev-id" type="text" />
+            </div>
+            <div class="form-field">
+              <label for="edit-proto">Giao thức</label>
+              <select id="edit-proto">
+                <option value="3">V3</option>
+                <option value="2">V2</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="edit-token">Token (V3)</label>
+            <input id="edit-token" type="text" class="mono" />
+          </div>
+          <div class="form-field">
+            <label for="edit-key">Key (V3)</label>
+            <input id="edit-key" type="text" class="mono" />
+          </div>
+        </div>
+        <div id="edit-uart-group" class="stack-form" hidden>
+          <div class="form-row">
+            <div class="form-field">
+              <label for="edit-serial-port">Cổng Serial</label>
+              <input id="edit-serial-port" type="text" placeholder="/dev/ttyUSB0" />
+            </div>
+            <div class="form-field">
+              <label for="edit-baudrate">Baudrate</label>
+              <input id="edit-baudrate" type="number" value="9600" />
+            </div>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" id="btn-cancel-edit" class="btn-secondary">Hủy</button>
+          <button type="submit" class="btn-primary">Cập nhật</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast notifications -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
