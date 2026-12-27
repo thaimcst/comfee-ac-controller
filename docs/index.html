@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Comfee AC Control — Điều khiển máy lạnh Wi-Fi &amp; UART</title>
+  <meta name="description" content="Giao diện điều khiển máy lạnh Comfee (Midea) qua Wi-Fi/LAN và UART 9600 8N1 — bản chạy trực tiếp trên trình duyệt." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230284c7'/%3E%3Cpath d='M16 6v20M6 16h20M8.9 8.9l14.2 14.2M23.1 8.9L8.9 23.1' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --surface-hover: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --accent: #0284c7;
+      --accent-soft: #e0f2fe;
+      --accent-ink: #0369a1;
+      --accent-ring: rgba(2, 132, 199, 0.22);
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 8px 24px -6px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
+      --radius-sm: 8px;
+      --radius-md: 14px;
+      --radius-lg: 20px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #0f1419;
+      --surface: #171e26;
+      --surface-subtle: #1d2630;
+      --surface-hover: #24303d;
+      --border: #283442;
+      --border-strong: #374759;
+      --text: #f1f5f9;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --accent-ink: #7dd3fc;
+      --danger-soft: rgba(220, 38, 38, 0.16);
+      --success-soft: rgba(5, 150, 105, 0.16);
+      --warn-soft: rgba(217, 119, 6, 0.16);
+      --shadow-md: 0 10px 28px -8px rgba(0, 0, 0, 0.45);
+    }
+
+    body[data-mode="cool"] { --accent: #0284c7; --accent-soft: #e0f2fe; --accent-ink: #0369a1; --accent-ring: rgba(2, 132, 199, 0.22); }
+    body[data-mode="heat"] { --accent: #ea580c; --accent-soft: #ffedd5; --accent-ink: #c2410c; --accent-ring: rgba(234, 88, 12, 0.22); }
+    body[data-mode="dry"] { --accent: #0d9488; --accent-soft: #ccfbf1; --accent-ink: #0f766e; --accent-ring: rgba(13, 148, 136, 0.22); }
+    body[data-mode="auto"] { --accent: #059669; --accent-soft: #d1fae5; --accent-ink: #047857; --accent-ring: rgba(5, 150, 105, 0.22); }
+    body[data-mode="fan_only"] { --accent: #475569; --accent-soft: #e2e8f0; --accent-ink: #334155; --accent-ring: rgba(71, 85, 105, 0.2); }
+    body[data-power="off"] { --accent: #64748b; --accent-soft: #f1f5f9; --accent-ink: #475569; --accent-ring: rgba(100, 116, 139, 0.18); }
+
+    html[data-theme="dark"] body[data-mode="cool"] { --accent: #38bdf8; --accent-soft: rgba(56, 189, 248, 0.15); --accent-ink: #7dd3fc; }
+    html[data-theme="dark"] body[data-mode="heat"] { --accent: #fb923c; --accent-soft: rgba(251, 146, 60, 0.15); --accent-ink: #fdba74; }
+    html[data-theme="dark"] body[data-mode="dry"] { --accent: #2dd4bf; --accent-soft: rgba(45, 212, 191, 0.15); --accent-ink: #5eead4; }
+    html[data-theme="dark"] body[data-mode="auto"] { --accent: #34d399; --accent-soft: rgba(52, 211, 153, 0.15); --accent-ink: #6ee7b7; }
+    html[data-theme="dark"] body[data-mode="fan_only"] { --accent: #94a3b8; --accent-soft: rgba(148, 163, 184, 0.15); --accent-ink: #cbd5e1; }
+    html[data-theme="dark"] body[data-power="off"] { --accent: #64748b; --accent-soft: rgba(100, 116, 139, 0.16); --accent-ink: #94a3b8; }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; font-family: var(--font-sans); background: var(--bg); color: var(--text); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+
+    .app-shell { display: grid; grid-template-columns: 316px 1fr; min-height: 100vh; }
+    .sidebar { background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 20px 16px; position: sticky; top: 0; height: 100vh; }
+    .brand-header { display: flex; align-items: center; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+    .brand-mark { width: 38px; height: 38px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex-shrink: 0; }
+    .brand-text { flex: 1; min-width: 0; }
+    .brand-text h1 { margin: 0; font-size: 1rem; font-weight: 700; letter-spacing: -0.02em; }
+    .brand-sub { display: block; font-size: 0.74rem; color: var(--text-muted); }
+
+    .sidebar-section-head { display: flex; align-items: center; justify-content: space-between; margin: 16px 2px 10px; font-size: 0.82rem; color: var(--text-muted); }
+    .device-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+    .device-item { width: 100%; text-align: left; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px 14px; cursor: pointer; transition: border-color 0.16s, background 0.16s; }
+    .device-item:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+    .device-item.active { background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+    .device-item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
+    .device-item-name { font-weight: 600; font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .device-item-temp { font-size: 0.9rem; font-weight: 600; flex-shrink: 0; }
+    .device-item-meta { display: flex; align-items: center; justify-content: space-between; font-size: 0.75rem; color: var(--text-muted); }
+    .power-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border-strong); display: inline-block; margin-right: 5px; }
+    .power-dot.on { background: var(--success); }
+
+    .sidebar-footer { padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; font-size: 0.76rem; color: var(--text-muted); }
+    .repo-link { color: var(--accent-ink); text-decoration: none; font-weight: 600; }
+    .repo-link:hover { text-decoration: underline; }
+
+    .main-workspace { padding: 22px 28px 40px; max-width: 1200px; width: 100%; margin: 0 auto; }
+    .demo-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 14px; margin-bottom: 16px; font-size: 0.82rem; color: var(--text-secondary); }
+    .demo-notice code { background: var(--surface-subtle); border: 1px solid var(--border); padding: 1px 6px; border-radius: 5px; font-family: var(--font-mono); font-size: 0.78rem; }
+
+    .device-topbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 16px; flex-wrap: wrap; }
+    .device-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .device-title-row h2 { margin: 0; font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; }
+    .device-meta { margin: 4px 0 0; font-size: 0.84rem; color: var(--text-muted); }
+
+    .badge { font-size: 0.72rem; font-weight: 600; padding: 3px 9px; border-radius: 999px; }
+    .badge-lan { background: #e0f2fe; color: #0369a1; }
+    .badge-uart { background: #fef3c7; color: #b45309; }
+    .badge-mock { background: #d1fae5; color: #047857; }
+    html[data-theme="dark"] .badge-lan { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
+    html[data-theme="dark"] .badge-uart { background: rgba(251, 191, 36, 0.16); color: #fcd34d; }
+    html[data-theme="dark"] .badge-mock { background: rgba(52, 211, 153, 0.16); color: #6ee7b7; }
+
+    .tab-nav { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 18px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+    .tab-nav::-webkit-scrollbar { display: none; }
+    .tab-btn { background: none; border: none; padding: 10px 15px; font-size: 0.88rem; font-weight: 600; color: var(--text-muted); cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active { color: var(--accent-ink); border-bottom-color: var(--accent); }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .timer-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--accent-soft); color: var(--accent-ink); padding: 10px 15px; border-radius: var(--radius-md); margin-bottom: 16px; font-size: 0.86rem; font-weight: 600; }
+
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 18px; box-shadow: var(--shadow-sm); }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .card-head h3 { margin: 0; font-size: 0.94rem; font-weight: 700; }
+    .card-hint { font-size: 0.75rem; color: var(--text-muted); }
+
+    .btn-primary, .btn-secondary, .btn-ghost-danger, .icon-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: var(--radius-sm); font-weight: 600; font-size: 0.84rem; cursor: pointer; transition: opacity 0.15s, background 0.15s; }
+    .btn-primary { background: var(--accent); color: #ffffff; border: 1px solid transparent; padding: 8px 14px; }
+    .btn-primary:hover { opacity: 0.92; }
+    .btn-secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); padding: 7px 12px; }
+    .btn-secondary:hover { background: var(--surface-hover); }
+    .btn-ghost-danger { background: transparent; color: var(--danger); border: 1px solid transparent; padding: 6px 10px; }
+    .btn-ghost-danger:hover { background: var(--danger-soft); }
+    .btn-sm { padding: 5px 10px; font-size: 0.76rem; }
+    .icon-btn { width: 34px; height: 34px; background: var(--surface-subtle); border: 1px solid var(--border); color: var(--text-secondary); }
+
+    .control-grid { display: grid; grid-template-columns: minmax(300px, 400px) 1fr; gap: 18px; align-items: start; }
+    .thermostat-card { display: flex; flex-direction: column; gap: 16px; box-shadow: var(--shadow-md); }
+    .thermostat-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .eyebrow { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; color: var(--text-muted); }
+    .mode-caption { font-size: 0.98rem; font-weight: 700; color: var(--accent-ink); margin-top: 2px; }
+
+    .power-switch { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface-subtle); color: var(--text-secondary); font-weight: 600; font-size: 0.84rem; cursor: pointer; }
+    .power-switch.is-on { background: var(--accent); border-color: var(--accent); color: #ffffff; box-shadow: 0 4px 14px var(--accent-ring); }
+
+    .dial-stage { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+    .dial-wrapper { position: relative; width: 242px; height: 242px; user-select: none; touch-action: none; cursor: pointer; }
+    .dial-svg { width: 100%; height: 100%; display: block; }
+    .dial-track { stroke: var(--border); }
+    .dial-progress { stroke: var(--accent); transition: stroke 0.25s; }
+    .dial-thumb { fill: var(--surface); stroke: var(--accent); stroke-width: 4; filter: drop-shadow(0 2px 5px rgba(15, 23, 42, 0.2)); }
+    .dial-tick { stroke: var(--border-strong); stroke-width: 1.5; }
+    .dial-readout { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 42px; text-align: center; pointer-events: none; }
+    .dial-temp { font-size: 2.7rem; font-weight: 700; letter-spacing: -0.04em; line-height: 1.05; }
+    .dial-temp .unit { font-size: 1.1rem; font-weight: 500; color: var(--text-muted); margin-left: 2px; }
+    .dial-sub { margin-top: 6px; font-size: 0.76rem; line-height: 1.3; max-width: 144px; color: var(--text-muted); }
+
+    .temp-steppers { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 8px; }
+    .stepper-btn { background: var(--surface-subtle); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 8px 14px; font-weight: 700; font-size: 0.88rem; cursor: pointer; }
+    .stepper-btn:hover { background: var(--surface-hover); border-color: var(--accent); }
+    .temp-presets { display: flex; gap: 6px; }
+    .preset-chip { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 999px; padding: 5px 11px; font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); cursor: pointer; }
+    .preset-chip:hover { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
+
+    .ambient-strip { display: grid; grid-template-columns: 1fr 1px 1fr 1px 1fr; align-items: center; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 8px; text-align: center; }
+    .ambient-label { display: block; font-size: 0.72rem; color: var(--text-muted); }
+    .ambient-val { font-size: 0.94rem; font-weight: 700; }
+    .ambient-divider { width: 1px; height: 26px; background: var(--border); }
+
+    .controls-column { display: flex; flex-direction: column; gap: 14px; }
+    .mode-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+    .mode-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 11px 6px; border-radius: var(--radius-md); background: var(--surface-subtle); border: 1px solid var(--border); cursor: pointer; }
+    .mode-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+    .mode-name { font-size: 0.84rem; font-weight: 700; }
+    .mode-code { font-size: 0.7rem; color: var(--text-muted); }
+
+    .segmented-grid { display: grid; gap: 8px; }
+    .cols-6 { grid-template-columns: repeat(6, 1fr); }
+    .cols-4 { grid-template-columns: repeat(4, 1fr); }
+    .seg-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 9px 6px; border-radius: var(--radius-sm); background: var(--surface-subtle); border: 1px solid var(--border); font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+    .seg-btn span { font-size: 0.7rem; color: var(--text-muted); }
+    .seg-btn.active { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    .seg-btn.active span { color: rgba(255, 255, 255, 0.85); }
+
+    .toggle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; }
+    .feature-toggle { text-align: left; padding: 10px 11px; border-radius: var(--radius-md); background: var(--surface-subtle); border: 1px solid var(--border); cursor: pointer; }
+    .feature-toggle.active { background: var(--accent-soft); border-color: var(--accent); }
+    .ft-title { display: block; font-size: 0.84rem; font-weight: 700; }
+    .ft-sub { display: block; font-size: 0.72rem; color: var(--text-muted); }
+    .feature-toggle.active .ft-title { color: var(--accent-ink); }
+
+    .automation-grid, .protocol-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 18px; align-items: start; }
+    .stack-form { display: flex; flex-direction: column; gap: 11px; }
+    .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+    .form-field { display: flex; flex-direction: column; gap: 4px; }
+    .form-field label { font-size: 0.76rem; font-weight: 600; color: var(--text-secondary); }
+    .form-field input, .form-field select, textarea { background: var(--surface-subtle); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 8px 10px; font-size: 0.86rem; outline: none; }
+    .form-field input:focus, .form-field select:focus, textarea:focus { border-color: var(--accent); }
+    .item-list { display: flex; flex-direction: column; gap: 9px; margin-top: 10px; }
+    .list-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 13px; border-radius: var(--radius-md); background: var(--surface-subtle); border: 1px solid var(--border); }
+    .list-card-title { font-weight: 700; font-size: 0.88rem; }
+    .list-card-sub { font-size: 0.76rem; color: var(--text-muted); margin-top: 2px; }
+    .days-picker { display: flex; gap: 6px; flex-wrap: wrap; }
+    .day-chip { min-width: 34px; padding: 5px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--surface); font-size: 0.76rem; font-weight: 600; cursor: pointer; }
+    .day-chip.active { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    .schedule-drawer { padding: 13px; border-radius: var(--radius-md); background: var(--surface-subtle); border: 1px solid var(--border); margin-bottom: 12px; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0; }
+    .kpi-box { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 11px 13px; }
+    .kpi-label { display: block; font-size: 0.72rem; color: var(--text-muted); }
+    .kpi-val { display: block; font-size: 0.98rem; font-weight: 700; margin-top: 3px; }
+    .chart-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.78rem; color: var(--text-secondary); margin-bottom: 8px; }
+    .chart-stage { position: relative; width: 100%; height: 300px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-subtle); overflow: hidden; }
+    .temp-chart-svg { width: 100%; height: 100%; display: block; }
+    .chart-tooltip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 8px 11px; box-shadow: var(--shadow-md); font-size: 0.76rem; z-index: 5; }
+
+    .hex-code { margin: 6px 0 12px; padding: 11px; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 0.76rem; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+    .safety-callout { margin-top: 12px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--warn-soft); font-size: 0.8rem; }
+    .safety-callout ul { margin: 6px 0 0; padding-left: 18px; }
+    .check-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .check-pill { font-size: 0.74rem; font-weight: 600; padding: 3px 9px; border-radius: 999px; }
+    .check-ok { background: var(--success-soft); color: var(--success); }
+    .check-fail { background: var(--danger-soft); color: var(--danger); }
+    .inspect-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    .inspect-table th, .inspect-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    .inspect-table th { color: var(--text-muted); width: 42%; }
+
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: grid; place-items: center; padding: 16px; z-index: 40; }
+    .modal-dialog { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); width: 100%; max-width: 460px; padding: 18px 20px; box-shadow: var(--shadow-md); }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .modal-head h3 { margin: 0; font-size: 1rem; }
+
+    .toast { position: fixed; bottom: 18px; right: 18px; background: var(--text); color: var(--surface); padding: 10px 15px; border-radius: var(--radius-sm); font-size: 0.82rem; font-weight: 600; box-shadow: var(--shadow-md); z-index: 60; }
+
+    @media (max-width: 1024px) {
+      .app-shell { grid-template-columns: 1fr; }
+      .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); padding: 14px 16px; }
+      .device-list { flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
+      .device-item { min-width: 215px; }
+      .control-grid, .automation-grid, .protocol-grid { grid-template-columns: 1fr; }
+      .kpi-strip { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .main-workspace { padding: 14px 12px 32px; }
+      .mode-grid { grid-template-columns: repeat(3, 1fr); }
+      .cols-6 { grid-template-columns: repeat(3, 1fr); }
+      .cols-4 { grid-template-columns: repeat(2, 1fr); }
+      .dial-wrapper { width: 220px; height: 220px; }
+      .dial-temp { font-size: 2.35rem; }
+    }
+  </style>
+</head>
+<body data-mode="cool" data-power="on">
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand-header">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07"/></svg>
+        </div>
+        <div class="brand-text">
+          <h1>Comfee Control</h1>
+          <span class="brand-sub">Wi-Fi/LAN &amp; UART 9600</span>
+        </div>
+        <button id="btn-theme" class="icon-btn" type="button" title="Đổi giao diện Sáng / Tối">◐</button>
+      </div>
+
+      <div class="sidebar-section-head">
+        <span>Thiết bị (<strong id="dev-count">2</strong>)</span>
+        <button id="btn-open-add" class="btn-primary btn-sm" type="button">+ Thêm máy</button>
+      </div>
+
+      <div id="device-list" class="device-list"></div>
+
+      <div class="sidebar-footer">
+        <a class="repo-link" href="https://github.com/thaimcst/comfee-ac-controller" target="_blank" rel="noopener">GitHub Repo ↗</a>
+        <span class="mono" id="clock">--:--:--</span>
+      </div>
+    </aside>
+
+    <main class="main-workspace">
+      <div class="demo-notice">
+        <span><strong>Chế độ dùng thử trực tuyến (GitHub Pages)</strong> — Mô phỏng vật lý nhiệt &amp; khung UART thật. Để điều khiển máy Comfee trong nhà, tải repo về máy tính/Raspberry Pi và chạy <code>python3 run.py</code>.</span>
+      </div>
+
+      <header class="device-topbar">
+        <div>
+          <div class="device-title-row">
+            <h2 id="active-name">—</h2>
+            <span id="active-badge" class="badge badge-mock">Giả lập</span>
+          </div>
+          <p id="active-meta" class="device-meta">—</p>
+        </div>
+      </header>
+
+      <nav class="tab-nav" role="tablist">
+        <button class="tab-btn active" type="button" data-tab="control">Điều khiển</button>
+        <button class="tab-btn" type="button" data-tab="automation">Hẹn giờ &amp; Lịch chạy</button>
+        <button class="tab-btn" type="button" data-tab="telemetry">Biểu đồ nhiệt độ</button>
+        <button class="tab-btn" type="button" data-tab="protocol">Kỹ thuật UART</button>
+      </nav>
+
+      <div id="timer-banner" class="timer-banner" hidden>
+        <span id="timer-banner-text">Hẹn giờ đang chạy</span>
+        <button id="btn-cancel-banner" class="btn-secondary btn-sm" type="button">Hủy hẹn giờ</button>
+      </div>
+
+      <!-- TAB 1: CONTROL -->
+      <section id="panel-control" class="tab-panel active">
+        <div class="control-grid">
+          <div class="card thermostat-card">
+            <div class="thermostat-head">
+              <div>
+                <span class="eyebrow">NHIỆT ĐỘ MỤC TIÊU</span>
+                <div class="mode-caption" id="hero-mode">Chế độ Làm lạnh</div>
+              </div>
+              <button id="btn-power" class="power-switch is-on" type="button">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+                <span id="power-text">Đang bật</span>
+              </button>
+            </div>
+
+            <div class="dial-stage">
+              <div class="dial-wrapper" id="dial-box">
+                <svg viewBox="0 0 260 260" class="dial-svg" id="dial-svg">
+                  <g id="dial-ticks"></g>
+                  <path id="dial-track" class="dial-track" fill="none" stroke-width="14" stroke-linecap="round" />
+                  <path id="dial-progress" class="dial-progress" fill="none" stroke-width="14" stroke-linecap="round" />
+                  <circle id="dial-thumb" class="dial-thumb" r="11" cx="130" cy="30" />
+                </svg>
+                <div class="dial-readout">
+                  <div class="dial-temp mono" id="dial-temp">25.0<span class="unit">°C</span></div>
+                  <div class="dial-sub" id="dial-sub">Phòng 26.2°C</div>
+                </div>
+              </div>
+
+              <div class="temp-steppers">
+                <button id="btn-down" class="stepper-btn" type="button">− 0.5°</button>
+                <div class="temp-presets">
+                  <button class="preset-chip" type="button" data-t="24">24°</button>
+                  <button class="preset-chip" type="button" data-t="26">26°</button>
+                  <button class="preset-chip" type="button" data-t="27">27°</button>
+                </div>
+                <button id="btn-up" class="stepper-btn" type="button">+ 0.5°</button>
+              </div>
+            </div>
+
+            <div class="ambient-strip">
+              <div><span class="ambient-label">Nhiệt độ phòng</span><strong class="ambient-val mono" id="m-indoor">--°C</strong></div>
+              <div class="ambient-divider"></div>
+              <div><span class="ambient-label">Ngoài trời</span><strong class="ambient-val mono" id="m-outdoor">--°C</strong></div>
+              <div class="ambient-divider"></div>
+              <div><span class="ambient-label">Quạt</span><strong class="ambient-val" id="m-fan">Tự động</strong></div>
+            </div>
+          </div>
+
+          <div class="controls-column">
+            <div class="card">
+              <div class="card-head"><h3>Chế độ vận hành</h3><span class="card-hint">Byte 2 · Bit 5–7</span></div>
+              <div id="mode-grid" class="mode-grid"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>Tốc độ quạt</h3><span class="card-hint">Byte 3 · 20–102</span></div>
+              <div id="fan-grid" class="segmented-grid cols-6"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>Đảo gió</h3><span class="card-hint">Byte 7 · 0 / C / 3 / F</span></div>
+              <div id="swing-grid" class="segmented-grid cols-4"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>Tiện ích mở rộng</h3><span class="card-hint">Tiết kiệm &amp; ban đêm</span></div>
+              <div id="feature-grid" class="toggle-grid"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: AUTOMATION -->
+      <section id="panel-automation" class="tab-panel">
+        <div class="automation-grid">
+          <div class="card">
+            <div class="card-head"><h3>Hẹn giờ đếm ngược</h3><span class="card-hint">Tự động bật / tắt</span></div>
+            <form id="timer-form" class="stack-form">
+              <div class="form-row">
+                <div class="form-field">
+                  <label for="t-action">Hành động</label>
+                  <select id="t-action"><option value="off">Tắt máy lạnh</option><option value="on">Bật máy lạnh</option></select>
+                </div>
+                <div class="form-field">
+                  <label for="t-mins">Sau (phút)</label>
+                  <input id="t-mins" type="number" min="1" max="1440" value="30" required />
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button type="button" class="preset-chip qmin" data-m="15">15 phút</button>
+                <button type="button" class="preset-chip qmin" data-m="30">30 phút</button>
+                <button type="button" class="preset-chip qmin" data-m="60">1 giờ</button>
+                <button type="button" class="preset-chip qmin" data-m="120">2 giờ</button>
+              </div>
+              <button type="submit" class="btn-primary">Đặt hẹn giờ</button>
+            </form>
+            <div id="timers-list" class="item-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>Lịch chạy theo khung giờ</h3>
+              <button id="btn-toggle-sched" class="btn-secondary btn-sm" type="button">+ Thêm lịch</button>
+            </div>
+            <form id="sched-form" class="stack-form schedule-drawer" hidden>
+              <div class="form-row">
+                <div class="form-field"><label for="s-name">Tên lịch</label><input id="s-name" type="text" required placeholder="Bật ngủ êm" /></div>
+                <div class="form-field"><label for="s-time">Giờ chạy</label><input id="s-time" type="time" value="22:00" required /></div>
+              </div>
+              <div class="form-field"><label>Ngày áp dụng</label><div id="s-days" class="days-picker"></div></div>
+              <div class="form-row">
+                <div class="form-field"><label for="s-power">Nguồn</label><select id="s-power"><option value="on">Bật máy</option><option value="off">Tắt máy</option></select></div>
+                <div class="form-field"><label for="s-mode">Chế độ</label><select id="s-mode"><option value="cool">Làm lạnh</option><option value="auto">Tự động</option><option value="dry">Hút ẩm</option><option value="heat">Sưởi ấm</option><option value="fan_only">Chỉ quạt</option></select></div>
+                <div class="form-field"><label for="s-temp">Nhiệt độ (°C)</label><input id="s-temp" type="number" min="16" max="30" step="0.5" value="26" /></div>
+              </div>
+              <div style="display:flex;justify-content:flex-end;gap:8px">
+                <button id="btn-close-sched" type="button" class="btn-secondary">Đóng</button>
+                <button type="submit" class="btn-primary">Lưu lịch</button>
+              </div>
+            </form>
+            <div id="sched-list" class="item-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: TELEMETRY -->
+      <section id="panel-telemetry" class="tab-panel">
+        <div class="card">
+          <div class="card-head">
+            <div><h3>Biểu đồ nhiệt độ phòng &amp; ngoài trời</h3><span class="card-hint">Di chuột / chạm vào biểu đồ để xem từng mốc thời gian</span></div>
+            <div style="display:flex;gap:6px">
+              <button type="button" class="btn-secondary btn-sm rbtn" data-h="6">6 giờ</button>
+              <button type="button" class="btn-primary btn-sm rbtn" data-h="24">24 giờ</button>
+            </div>
+          </div>
+          <div class="kpi-strip">
+            <div class="kpi-box"><span class="kpi-label">Phòng (Hiện tại / TB)</span><strong class="kpi-val mono" id="k-in">--</strong></div>
+            <div class="kpi-box"><span class="kpi-label">Phòng (Thấp – Cao)</span><strong class="kpi-val mono" id="k-range">--</strong></div>
+            <div class="kpi-box"><span class="kpi-label">Ngoài trời (TB / Cao)</span><strong class="kpi-val mono" id="k-out">--</strong></div>
+            <div class="kpi-box"><span class="kpi-label">Tỷ lệ máy chạy</span><strong class="kpi-val mono" id="k-run">--</strong></div>
+          </div>
+          <div class="chart-legend">
+            <span><b style="color:#0284c7">━━</b> Nhiệt độ phòng</span>
+            <span><b style="color:#ea580c">━━</b> Ngoài trời</span>
+            <span><b style="color:#059669">╌╌</b> Nhiệt độ đặt</span>
+          </div>
+          <div class="chart-stage">
+            <svg id="chart-svg" class="temp-chart-svg" viewBox="0 0 840 300" preserveAspectRatio="none"></svg>
+            <div id="chart-tip" class="chart-tooltip" hidden></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: UART LAB -->
+      <section id="panel-protocol" class="tab-panel">
+        <div class="protocol-grid">
+          <div class="card">
+            <div class="card-head"><h3>Khung UART trực tiếp</h3><span class="card-hint">9600 8N1 · CRC-8 Maxim · Checksum bù hai</span></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.8rem;font-weight:600">
+              <span>TX — Gói gửi gần nhất</span>
+              <button id="btn-ins-tx" class="btn-secondary btn-sm" type="button">Phân tích TX</button>
+            </div>
+            <pre id="live-tx" class="hex-code mono">—</pre>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.8rem;font-weight:600">
+              <span>RX — Phản hồi trạng thái C0</span>
+              <button id="btn-ins-rx" class="btn-secondary btn-sm" type="button">Phân tích RX</button>
+            </div>
+            <pre id="live-rx" class="hex-code mono">—</pre>
+            <div class="safety-callout">
+              <strong>Lưu ý an toàn phần cứng UART:</strong>
+              <ul>
+                <li>Cấu hình <code>9600 8N1</code>, cổng dongle Comfee chạy mức <strong>5V</strong>.</li>
+                <li>ESP32/ESP8266 chạy <strong>3.3V</strong> — bắt buộc dùng mạch chuyển mức logic 5V ↔ 3.3V.</li>
+                <li>Luôn <strong>ngắt cầu dao điện máy lạnh</strong> trước khi cắm dây UART.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>Bộ giải mã khung Hex</h3>
+              <div style="display:flex;gap:6px">
+                <button id="btn-sq" class="btn-secondary btn-sm" type="button">Lệnh đọc mẫu</button>
+                <button id="btn-sc" class="btn-secondary btn-sm" type="button">Lệnh điều khiển</button>
+              </div>
+            </div>
+            <form id="inspect-form" class="stack-form">
+              <textarea id="inspect-in" rows="3" class="mono" placeholder="AA 21 AC 8D 00 00 00 00 00 03 ..."></textarea>
+              <button type="submit" class="btn-primary">Kiểm tra XOR / CRC-8 / Checksum</button>
+            </form>
+            <div id="inspect-out" style="margin-top:12px" hidden></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Add Modal -->
+  <div id="add-modal" class="modal-backdrop" hidden>
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <h3>Thêm máy lạnh mới</h3>
+        <button id="btn-close-add" class="icon-btn" type="button">✕</button>
+      </div>
+      <form id="add-form" class="stack-form">
+        <div class="form-field"><label for="n-name">Tên máy lạnh</label><input id="n-name" type="text" required placeholder="Comfee Inverter 1.5HP" /></div>
+        <div class="form-row">
+          <div class="form-field"><label for="n-room">Phòng</label><input id="n-room" type="text" required value="Phòng làm việc" /></div>
+          <div class="form-field"><label for="n-conn">Kết nối</label><select id="n-conn"><option value="mock">Giả lập</option><option value="lan">Wi-Fi / LAN</option><option value="uart">UART 9600</option></select></div>
+        </div>
+        <div class="form-row">
+          <div class="form-field"><label for="n-in">Nhiệt độ phòng (°C)</label><input id="n-in" type="number" step="0.5" value="30.0" /></div>
+          <div class="form-field"><label for="n-out">Ngoài trời (°C)</label><input id="n-out" type="number" step="0.5" value="35.0" /></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px">
+          <button id="btn-cancel-add" type="button" class="btn-secondary">Hủy</button>
+          <button type="submit" class="btn-primary">Tạo máy</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script>
+  (() => {
+    const MODES = [
+      { id: "auto", code: 1, name: "Tự động", sub: "Auto" },
+      { id: "cool", code: 2, name: "Làm lạnh", sub: "Cool" },
+      { id: "dry", code: 3, name: "Hút ẩm", sub: "Dry" },
+      { id: "heat", code: 4, name: "Sưởi ấm", sub: "Heat" },
+      { id: "fan_only", code: 5, name: "Chỉ quạt", sub: "Fan" },
+    ];
+    const FANS = [
+      { id: "silent", code: 20, name: "Êm", sub: "20%" },
+      { id: "low", code: 40, name: "Thấp", sub: "40%" },
+      { id: "medium", code: 60, name: "Vừa", sub: "60%" },
+      { id: "high", code: 80, name: "Cao", sub: "80%" },
+      { id: "turbo", code: 100, name: "Turbo", sub: "100%" },
+      { id: "auto", code: 102, name: "Tự động", sub: "Auto" },
+    ];
+    const SWINGS = [
+      { id: "off", code: 0x0, name: "Tắt" },
+      { id: "vertical", code: 0xC, name: "Đảo dọc" },
+      { id: "horizontal", code: 0x3, name: "Đảo ngang" },
+      { id: "both", code: 0xF, name: "Cả hai" },
+    ];
+    const FEATS = [
+      { id: "eco", name: "ECO", sub: "Tiết kiệm" },
+      { id: "sleep", name: "Ngủ êm", sub: "Ban đêm" },
+      { id: "turbo", name: "Turbo", sub: "Lạnh nhanh" },
+      { id: "display_on", name: "Đèn LED", sub: "Màn hình" },
+      { id: "beep", name: "Tiếng bíp", sub: "Âm báo" },
+    ];
+    const DAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+    const CONNS = { lan: "Wi-Fi / LAN", uart: "UART 9600", mock: "Giả lập" };
+    const QUERY_PAYLOAD = [0x41,0x81,0x00,0xFF,0x03,0xFF,0x00,0x02,0,0,0,0,0,0,0,0,0,0,0,0,0x03,0x00];
+
+    const crc8 = (arr) => {
+      let c = 0;
+      for (const b of arr) { c ^= b; for (let i = 0; i < 8; i++) c = (c & 1) ? ((c >> 1) ^ 0x8C) : (c >> 1); }
+      return c & 0xFF;
+    };
+    const chk = (arr) => (-arr.slice(1).reduce((a, b) => a + b, 0)) & 0xFF;
+    const toHex = (arr) => arr.map((b) => b.toString(16).toUpperCase().padStart(2, "0")).join(" ");
+    const parseHex = (s) => {
+      const c = s.replace(/0x/gi, "").replace(/[^0-9a-fA-F]/g, "");
+      if (!c || c.length % 2) return null;
+      const r = []; for (let i = 0; i < c.length; i += 2) r.push(parseInt(c.slice(i, i + 2), 16)); return r;
+    };
+    const wrap = (p, cmd) => {
+      const pc = [...p, crc8(p)], lf = 10 + pc.length;
+      const body = [0xAA, lf & 0xFF, 0xAC, (lf ^ 0xAC) & 0xFF, 0, 0, 0, 0, 0, cmd, ...pc];
+      return [...body, chk(body)];
+    };
+    const buildQuery = () => wrap(QUERY_PAYLOAD, 0x03);
+    const buildCtrl = (st) => {
+      const iT = Math.floor(st.target), half = st.target - iT >= 0.5 ? 0x10 : 0;
+      const tNib = iT >= 17 && iT <= 30 ? (iT - 16) & 0xF : 0;
+      const tAlt = iT >= 17 && iT <= 30 ? 0 : (iT - 12) & 0x1F;
+      const mC = (MODES.find((m) => m.id === st.mode)?.code || 2) << 5;
+      const fC = FANS.find((f) => f.id === st.fan)?.code || 102;
+      const sC = 0x30 | (SWINGS.find((s) => s.id === st.swing)?.code || 0);
+      return wrap([0x40, 0x02 | (st.beep ? 0x40 : 0) | (st.power ? 1 : 0), mC | half | tNib, fC, 0x7F, 0x7F, 0, sC, st.turbo ? 0x20 : 0, st.eco ? 0x80 : 0, (st.sleep ? 1 : 0) | (st.turbo ? 2 : 0), 0,0,0,0,0,0,0, tAlt, 40, 0,0,0,0], 0x02);
+    };
+    const buildC0 = (st, cmd = 0x03) => {
+      const iT = Math.floor(st.target), half = st.target - iT >= 0.5 ? 0x10 : 0;
+      const tNib = iT >= 17 && iT <= 30 ? (iT - 16) & 0xF : 0;
+      const tAlt = iT >= 17 && iT <= 30 ? 0 : (iT - 12) & 0x1F;
+      const mC = (MODES.find((m) => m.id === st.mode)?.code || 2) << 5;
+      const fC = FANS.find((f) => f.id === st.fan)?.code || 102;
+      const sC = SWINGS.find((s) => s.id === st.swing)?.code || 0;
+      const enc = (t) => [Math.round(t * 2 + 50) & 0xFF, Math.round((Math.abs(t) - Math.floor(Math.abs(t))) * 10) & 0xF];
+      const [iB, iD] = enc(st.indoor), [oB, oD] = enc(st.outdoor);
+      const p = new Array(24).fill(0);
+      p[0]=0xC0; p[1]=st.power?1:0; p[2]=mC|half|tNib; p[3]=fC&0x7F; p[7]=sC&0xF;
+      p[8]=st.turbo?0x20:0; p[9]=st.eco?0x10:0; p[10]=(st.sleep?1:0)|(st.turbo?2:0);
+      p[11]=iB; p[12]=oB; p[13]=tAlt; p[14]=st.display_on?0:0x70; p[15]=((oD&0xF)<<4)|(iD&0xF);
+      return wrap(p, cmd);
+    };
+    const inspect = (raw) => {
+      const errs = [];
+      if (!raw || raw.length < 13) return { valid: false, errs: ["Chuỗi hex không hợp lệ hoặc ngắn hơn 13 byte"] };
+      if (raw[0] !== 0xAA) errs.push("Byte 0 phải là AA");
+      if (raw[1] !== raw.length - 1) errs.push(`Độ dài byte 1 = ${raw[1]}, thực tế = ${raw.length - 1}`);
+      const xorOk = (raw[1] ^ raw[2]) === raw[3]; if (!xorOk) errs.push("Byte 3 XOR sai");
+      const p = raw.slice(10, -2);
+      const cExp = crc8(p), cAct = raw[raw.length - 2], crcOk = cExp === cAct;
+      if (!crcOk) errs.push(`CRC-8 sai (kỳ vọng 0x${cExp.toString(16).toUpperCase().padStart(2,"0")})`);
+      const kExp = chk(raw.slice(0, -1)), kAct = raw[raw.length - 1], chkOk = kExp === kAct;
+      if (!chkOk) errs.push(`Checksum sai (kỳ vọng 0x${kExp.toString(16).toUpperCase().padStart(2,"0")})`);
+      let dec = null;
+      if (p[0] === 0xC0 && p.length >= 13) {
+        let tgt = (p[2] & 0xF) + 16 + ((p[2] & 0x10) ? 0.5 : 0);
+        if (p.length > 13 && (p[13] & 0x1F)) tgt = (p[13] & 0x1F) + 12 + ((p[2] & 0x10) ? 0.5 : 0);
+        const dT = (b, d) => b === 0xFF ? null : Number((Math.trunc((b - 50) / 2) + (d ? d / 10 : (((b - 50) / 2) % 1))).toFixed(1));
+        dec = {
+          power: Boolean(p[1] & 1),
+          mode: MODES.find((m) => m.code === ((p[2] >> 5) & 7))?.name || "?",
+          target: tgt,
+          fan: FANS.find((f) => f.code === (p[3] & 0x7F))?.name || String(p[3] & 0x7F),
+          swing: SWINGS.find((s) => s.code === (p[7] & 0xF))?.name || "?",
+          indoor: dT(p[11], p.length > 15 ? (p[15] & 0xF) : 0),
+          outdoor: dT(p[12], p.length > 15 ? ((p[15] >> 4) & 0xF) : 0),
+        };
+      }
+      return {
+        valid: !errs.length, errs, len: raw.length, lf: raw[1], xorOk, crcOk, chkOk,
+        cAct: `0x${cAct.toString(16).toUpperCase().padStart(2,"0")}`,
+        kAct: `0x${kAct.toString(16).toUpperCase().padStart(2,"0")}`,
+        cmd: raw[9] === 2 ? "0x02 (Điều khiển)" : raw[9] === 3 ? "0x03 (Đọc)" : `0x${raw[9].toString(16)}`,
+        ptype: p[0] === 0xC0 ? "0xC0 (Phản hồi trạng thái)" : p[0] === 0x41 ? "0x41 (Đọc trạng thái)" : p[0] === 0x40 ? "0x40 (Điều khiển)" : `0x${p[0].toString(16)}`,
+        dec,
+      };
+    };
+
+    const mkHist = (tgt, night) => {
+      const now = Date.now(), pts = [];
+      for (let i = 48; i >= 0; i--) {
+        const ts = new Date(now - i * 30 * 60000), h = ts.getHours() + ts.getMinutes() / 60;
+        const out = Number((31.2 + 4 * Math.sin(((h - 8.5) / 24) * 6.283)).toFixed(1));
+        const pwr = night ? (ts.getHours() >= 22 || ts.getHours() <= 6) : (ts.getHours() >= 11 && ts.getHours() <= 22);
+        const inn = Number((pwr ? (tgt + 0.4 + 0.6 * Math.cos(i * 0.4)) : (out - 2.6)).toFixed(1));
+        pts.push({ ts, inn, out, tgt, pwr });
+      }
+      return pts;
+    };
+
+    const store = {
+      activeId: "d1", tab: "control", hours: 24, drag: false,
+      devs: [
+        { id: "d1", name: "Comfee Inverter 1.5HP", room: "Phòng khách", conn: "mock",
+          st: { power: true, mode: "cool", target: 25.0, fan: "auto", swing: "vertical", eco: false, turbo: false, sleep: false, display_on: true, beep: true, indoor: 26.2, outdoor: 33.8 },
+          timers: [], schedules: [{ id: "s1", name: "Mát buổi trưa", time: "12:00", days: [0,1,2,3,4,5,6], enabled: true, power: true, mode: "cool", temp: 25 }],
+          hist: mkHist(25, false) },
+        { id: "d2", name: "Comfee Inverter 1HP", room: "Phòng ngủ chính", conn: "mock",
+          st: { power: false, mode: "cool", target: 26.5, fan: "silent", swing: "off", eco: true, turbo: false, sleep: true, display_on: true, beep: false, indoor: 29.4, outdoor: 33.8 },
+          timers: [], schedules: [
+            { id: "s2", name: "Bật ngủ êm buổi tối", time: "22:00", days: [0,1,2,3,4,5,6], enabled: true, power: true, mode: "cool", temp: 26.5 },
+            { id: "s3", name: "Tự tắt buổi sáng", time: "06:30", days: [0,1,2,3,4], enabled: true, power: false, mode: "cool", temp: 26.5 },
+          ], hist: mkHist(26.5, true) },
+      ],
+    };
+    store.devs.forEach((d) => { d.tx = toHex(buildQuery()); d.rx = toHex(buildC0(d.st, 0x03)); });
+
+    const $ = (s) => document.querySelector(s);
+    const $$ = (s) => Array.from(document.querySelectorAll(s));
+    const cur = () => store.devs.find((d) => d.id === store.activeId) || store.devs[0];
+    let tId = null;
+    const toast = (m) => { const el = $("#toast"); el.textContent = m; el.hidden = false; clearTimeout(tId); tId = setTimeout(() => el.hidden = true, 2600); };
+
+    const apply = (patch) => {
+      const d = cur();
+      Object.assign(d.st, patch);
+      if (patch.turbo) d.st.eco = false;
+      if (patch.eco) d.st.turbo = false;
+      d.tx = toHex(buildCtrl(d.st));
+      d.rx = toHex(buildC0(d.st, 0x02));
+      d.hist.push({ ts: new Date(), inn: d.st.indoor, out: d.st.outdoor, tgt: d.st.target, pwr: d.st.power });
+      render();
+    };
+
+    // Dial
+    const CX = 130, CY = 130, R = 104, S = 135, W = 270;
+    const pol = (r, a) => ({ x: CX + r * Math.cos(a * Math.PI / 180), y: CY + r * Math.sin(a * Math.PI / 180) });
+    const arc = (a1, a2) => { const p1 = pol(R, a1), p2 = pol(R, a2); return `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} A ${R} ${R} 0 ${(a2 - a1) > 180 ? 1 : 0} 1 ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`; };
+    const drawDial = (t, inn) => {
+      const f = Math.max(0, Math.min(1, (t - 16) / 14));
+      $("#dial-progress").setAttribute("d", arc(S, S + Math.max(0.01, f) * W));
+      const th = pol(R, S + f * W);
+      $("#dial-thumb").setAttribute("cx", th.x.toFixed(1));
+      $("#dial-thumb").setAttribute("cy", th.y.toFixed(1));
+      $("#dial-temp").innerHTML = `${t.toFixed(1)}<span class="unit">°C</span>`;
+      const df = inn - t;
+      $("#dial-sub").textContent = `Phòng ${inn.toFixed(1)}°C · ${Math.abs(df) < 0.2 ? "Đạt mục tiêu" : `Chênh ${df > 0 ? "+" : ""}${df.toFixed(1)}°C`}`;
+    };
+
+    const initDial = () => {
+      $("#dial-track").setAttribute("d", arc(S, S + W));
+      let tk = "";
+      for (let i = 16; i <= 30; i++) {
+        const a = S + ((i - 16) / 14) * W, p1 = pol(R - 17, a), p2 = pol(R - 11, a);
+        tk += `<line x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}" class="dial-tick"/>`;
+      }
+      $("#dial-ticks").innerHTML = tk;
+      const tFrom = (e) => {
+        const rc = $("#dial-svg").getBoundingClientRect();
+        const cx = e.touches ? e.touches[0].clientX : e.clientX, cy = e.touches ? e.touches[0].clientY : e.clientY;
+        let deg = Math.atan2(((cy - rc.top) / rc.height) * 260 - CY, ((cx - rc.left) / rc.width) * 260 - CX) * 180 / Math.PI;
+        if (deg < 0) deg += 360; let rel = deg - S; if (rel < 0) rel += 360;
+        if (rel > W) rel = rel > W + 45 ? 0 : W;
+        return Math.round((16 + (rel / W) * 14) * 2) / 2;
+      };
+      const mv = (e) => { if (!store.drag) return; e.preventDefault(); store._dt = tFrom(e); drawDial(store._dt, cur().st.indoor); };
+      const up = () => { if (!store.drag) return; store.drag = false; window.removeEventListener("mousemove", mv); window.removeEventListener("mouseup", up); window.removeEventListener("touchmove", mv); window.removeEventListener("touchend", up); if (store._dt !== undefined) apply({ target: store._dt }); };
+      const dn = (e) => { store.drag = true; store._dt = tFrom(e); drawDial(store._dt, cur().st.indoor); window.addEventListener("mousemove", mv); window.addEventListener("mouseup", up); window.addEventListener("touchmove", mv, { passive: false }); window.addEventListener("touchend", up); };
+      $("#dial-box").addEventListener("mousedown", dn);
+      $("#dial-box").addEventListener("touchstart", dn, { passive: true });
+    };
+
+    const fmtS = (s) => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s/3600), m = Math.floor((s%3600)/60), r = s%60; return h ? `${h}g ${String(m).padStart(2,"0")}p ${String(r).padStart(2,"0")}s` : `${m}p ${String(r).padStart(2,"0")}s`; };
+
+    function renderAuto() {
+      const d = cur();
+      const bn = $("#timer-banner");
+      if (d.timers.length) { bn.hidden = false; $("#timer-banner-text").textContent = `Hẹn giờ: ${d.timers[0].power ? "Bật" : "Tắt"} máy lạnh sau ${fmtS(d.timers[0].rem)}`; }
+      else bn.hidden = true;
+
+      $("#timers-list").innerHTML = d.timers.length
+        ? d.timers.map((t) => `<div class="list-card"><div><div class="list-card-title">${t.power ? "Bật máy lạnh" : "Tắt máy lạnh"}</div><div class="list-card-sub mono">Còn lại: ${fmtS(t.rem)}</div></div><button type="button" class="btn-ghost-danger btn-sm ctm" data-id="${t.id}">Hủy</button></div>`).join("")
+        : `<div class="card-hint">Chưa có hẹn giờ đếm ngược nào.</div>`;
+      $$(".ctm").forEach((b) => b.addEventListener("click", () => { d.timers = d.timers.filter((x) => x.id !== b.dataset.id); toast("Đã hủy hẹn giờ"); renderAuto(); }));
+
+      $("#sched-list").innerHTML = d.schedules.length
+        ? d.schedules.map((s) => `<div class="list-card"><div><div class="list-card-title"><span class="mono">${s.time}</span> · ${s.name}</div><div class="list-card-sub">${s.days.length===7?"Hàng ngày":s.days.map(i=>DAYS[i]).join(", ")} — ${s.power?`Bật · ${MODES.find(m=>m.id===s.mode)?.name||""} ${s.temp}°C`:"Tắt máy"}</div></div><div style="display:flex;gap:6px"><button type="button" class="${s.enabled?"btn-primary":"btn-secondary"} btn-sm tsc" data-id="${s.id}">${s.enabled?"Bật":"Tắt"}</button><button type="button" class="btn-ghost-danger btn-sm dsc" data-id="${s.id}">Xóa</button></div></div>`).join("")
+        : `<div class="card-hint">Chưa có lịch chạy tự động.</div>`;
+      $$(".tsc").forEach((b) => b.addEventListener("click", () => { const sc = d.schedules.find((x) => x.id === b.dataset.id); if (sc) sc.enabled = !sc.enabled; renderAuto(); }));
+      $$(".dsc").forEach((b) => b.addEventListener("click", () => { d.schedules = d.schedules.filter((x) => x.id !== b.dataset.id); toast("Đã xóa lịch"); renderAuto(); }));
+    }
+
+    function renderChart() {
+      const d = cur(), cut = Date.now() - store.hours * 3600000;
+      const pts = d.hist.filter((p) => p.ts.getTime() >= cut);
+      if (!pts.length) return;
+      const ins = pts.map((p) => p.inn), outs = pts.map((p) => p.out), avg = (a) => a.reduce((x,y)=>x+y,0)/a.length;
+      $("#k-in").textContent = `${ins[ins.length-1].toFixed(1)} / ${avg(ins).toFixed(1)}°C`;
+      $("#k-range").textContent = `${Math.min(...ins).toFixed(1)} – ${Math.max(...ins).toFixed(1)}°C`;
+      $("#k-out").textContent = `${avg(outs).toFixed(1)} / ${Math.max(...outs).toFixed(1)}°C`;
+      $("#k-run").textContent = `${Math.round(pts.filter(p=>p.pwr).length/pts.length*100)}%`;
+
+      const W = 840, H = 300, pad = { t: 18, r: 22, b: 36, l: 46 }, pw = W-pad.l-pad.r, ph = H-pad.t-pad.b;
+      const all = pts.flatMap((p) => [p.inn, p.out, p.tgt]);
+      const mn = Math.floor(Math.min(...all) - 1.5), mx = Math.ceil(Math.max(...all) + 1.5), sp = Math.max(4, mx - mn);
+      const xOf = (i) => pad.l + (pts.length === 1 ? pw/2 : (i/(pts.length-1))*pw);
+      const yOf = (v) => pad.t + ((mx - v) / sp) * ph;
+      let s = "";
+      for (let i = 0; i <= 4; i++) {
+        const v = mn + sp*i/4, y = yOf(v);
+        s += `<line x1="${pad.l}" y1="${y}" x2="${W-pad.r}" y2="${y}" stroke="var(--border)" stroke-width="1"/>`;
+        s += `<text x="${pad.l-8}" y="${y+4}" text-anchor="end" fill="var(--text-muted)" font-size="11" font-family="var(--font-mono)">${v.toFixed(0)}°</text>`;
+      }
+      const pOf = (fn) => pts.map((p, i) => `${i?"L":"M"} ${xOf(i).toFixed(1)} ${yOf(fn(p)).toFixed(1)}`).join(" ");
+      s += `<path d="${pOf(p=>p.tgt)}" fill="none" stroke="#059669" stroke-width="2" stroke-dasharray="6 4"/>`;
+      s += `<path d="${pOf(p=>p.out)}" fill="none" stroke="#ea580c" stroke-width="2.2"/>`;
+      s += `<path d="${pOf(p=>p.inn)}" fill="none" stroke="#0284c7" stroke-width="2.6"/>`;
+      for (let k = 0; k < 5; k++) {
+        const idx = Math.round(k*(pts.length-1)/4), t = pts[idx].ts;
+        s += `<text x="${xOf(idx)}" y="${H-10}" text-anchor="middle" fill="var(--text-muted)" font-size="11" font-family="var(--font-mono)">${String(t.getHours()).padStart(2,"0")}:${String(t.getMinutes()).padStart(2,"0")}</text>`;
+      }
+      s += `<line id="cl" x1="0" y1="${pad.t}" x2="0" y2="${H-pad.b}" stroke="var(--text-muted)" stroke-dasharray="3 3" style="display:none"/>`;
+      s += `<rect id="ch" x="${pad.l}" y="${pad.t}" width="${pw}" height="${ph}" fill="transparent" style="cursor:crosshair"/>`;
+      $("#chart-svg").innerHTML = s;
+      const tip = $("#chart-tip"), cl = $("#cl");
+      $("#ch").addEventListener("mousemove", (e) => {
+        const rc = $("#chart-svg").getBoundingClientRect();
+        const rx = ((e.clientX - rc.left) / rc.width) * W;
+        const idx = Math.max(0, Math.min(pts.length - 1, Math.round(((rx - pad.l) / pw) * (pts.length - 1))));
+        const p = pts[idx];
+        cl.setAttribute("x1", xOf(idx)); cl.setAttribute("x2", xOf(idx)); cl.style.display = "block";
+        tip.hidden = false; tip.style.left = "14px"; tip.style.top = "14px";
+        tip.innerHTML = `<div class="mono"><b>${String(p.ts.getHours()).padStart(2,"0")}:${String(p.ts.getMinutes()).padStart(2,"0")}</b></div><div>Phòng: <b>${p.inn}°C</b> · Ngoài: <b>${p.out}°C</b></div><div>Đặt: <b>${p.tgt}°C</b> · ${p.pwr?"Bật":"Tắt"}</div>`;
+      });
+      $("#ch").addEventListener("mouseleave", () => { cl.style.display = "none"; tip.hidden = true; });
+    }
+
+    function showInspect(hex) {
+      const r = inspect(parseHex(hex));
+      const box = $("#inspect-out"); box.hidden = false;
+      const pill = (ok, t) => `<span class="check-pill ${ok?"check-ok":"check-fail"}">${ok?"✓":"✕"} ${t}</span>`;
+      let h = `<div class="check-badges">${pill(r.valid, r.valid?"Khung hợp lệ":"Khung lỗi")}${r.xorOk!==undefined?pill(r.xorOk,"Byte 3 XOR"):""}${r.crcOk!==undefined?pill(r.crcOk,`CRC-8 (${r.cAct})`):""}${r.chkOk!==undefined?pill(r.chkOk,`Checksum (${r.kAct})`):""}</div>`;
+      if (r.errs.length) h += `<div style="color:var(--danger);font-size:0.8rem;margin-bottom:8px">${r.errs.join("<br/>")}</div>`;
+      if (r.len) h += `<table class="inspect-table"><tr><th>Độ dài</th><td class="mono">${r.len} byte (Byte 1 = ${r.lf})</td></tr><tr><th>Loại lệnh</th><td>${r.cmd}</td></tr><tr><th>Dữ liệu</th><td>${r.ptype}</td></tr></table>`;
+      if (r.dec) h += `<table class="inspect-table" style="margin-top:8px"><tr><th>Nguồn / Chế độ</th><td><b>${r.dec.power?"Bật":"Tắt"}</b> · ${r.dec.mode}</td></tr><tr><th>Nhiệt độ đặt</th><td class="mono">${r.dec.target}°C</td></tr><tr><th>Quạt / Đảo gió</th><td>${r.dec.fan} · ${r.dec.swing}</td></tr><tr><th>Phòng / Ngoài trời</th><td class="mono">${r.dec.indoor}°C / ${r.dec.outdoor}°C</td></tr></table>`;
+      box.innerHTML = h;
+    }
+
+    function render() {
+      const d = cur(), st = d.st;
+      document.body.setAttribute("data-mode", st.mode);
+      document.body.setAttribute("data-power", st.power ? "on" : "off");
+      $("#dev-count").textContent = String(store.devs.length);
+
+      $("#device-list").innerHTML = store.devs.map((x) => `
+        <button type="button" class="device-item ${x.id===d.id?"active":""}" data-id="${x.id}">
+          <div class="device-item-top"><span class="device-item-name">${x.name}</span><span class="device-item-temp mono">${x.st.indoor.toFixed(1)}°C</span></div>
+          <div class="device-item-meta"><span><i class="power-dot ${x.st.power?"on":""}"></i>${x.room}</span><span>${x.st.power?`${MODES.find(m=>m.id===x.st.mode)?.name||""} · ${x.st.target.toFixed(1)}°`:"Đang tắt"}</span></div>
+        </button>`).join("");
+      $$(".device-item").forEach((b) => b.addEventListener("click", () => { store.activeId = b.dataset.id; render(); }));
+
+      $("#active-name").textContent = d.name;
+      $("#active-badge").className = `badge badge-${d.conn}`;
+      $("#active-badge").textContent = CONNS[d.conn] || d.conn;
+      $("#active-meta").textContent = `${d.room} · ${CONNS[d.conn] || d.conn}`;
+      $("#hero-mode").textContent = st.power ? `Chế độ ${MODES.find(m=>m.id===st.mode)?.name||""}` : "Máy đang tắt";
+      $("#btn-power").classList.toggle("is-on", st.power);
+      $("#power-text").textContent = st.power ? "Đang bật" : "Đang tắt";
+      drawDial(st.target, st.indoor);
+      $("#m-indoor").textContent = `${st.indoor.toFixed(1)}°C`;
+      $("#m-outdoor").textContent = `${st.outdoor.toFixed(1)}°C`;
+      $("#m-fan").textContent = FANS.find(f=>f.id===st.fan)?.name || st.fan;
+
+      $("#mode-grid").innerHTML = MODES.map((m) => `<button type="button" class="mode-btn ${st.mode===m.id?"active":""}" data-m="${m.id}"><span class="mode-name">${m.name}</span><span class="mode-code">${m.sub}</span></button>`).join("");
+      $$("#mode-grid .mode-btn").forEach((b) => b.addEventListener("click", () => apply({ mode: b.dataset.m, power: true })));
+
+      $("#fan-grid").innerHTML = FANS.map((f) => `<button type="button" class="seg-btn ${st.fan===f.id?"active":""}" data-f="${f.id}">${f.name}<span>${f.sub}</span></button>`).join("");
+      $$("#fan-grid .seg-btn").forEach((b) => b.addEventListener("click", () => apply({ fan: b.dataset.f })));
+
+      $("#swing-grid").innerHTML = SWINGS.map((s) => `<button type="button" class="seg-btn ${st.swing===s.id?"active":""}" data-s="${s.id}">${s.name}</button>`).join("");
+      $$("#swing-grid .seg-btn").forEach((b) => b.addEventListener("click", () => apply({ swing: b.dataset.s })));
+
+      $("#feature-grid").innerHTML = FEATS.map((f) => `<button type="button" class="feature-toggle ${st[f.id]?"active":""}" data-ft="${f.id}"><span class="ft-title">${f.name}</span><span class="ft-sub">${f.sub}</span></button>`).join("");
+      $$("#feature-grid .feature-toggle").forEach((b) => b.addEventListener("click", () => apply({ [b.dataset.ft]: !st[b.dataset.ft] })));
+
+      $("#live-tx").textContent = d.tx;
+      $("#live-rx").textContent = d.rx;
+      renderAuto();
+      if (store.tab === "telemetry") renderChart();
+    }
+
+    // Wire events
+    initDial();
+    const savedTheme = localStorage.getItem("comfee_gh_theme") || "light";
+    document.documentElement.setAttribute("data-theme", savedTheme);
+    $("#btn-theme").addEventListener("click", () => {
+      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      localStorage.setItem("comfee_gh_theme", next);
+    });
+    $$(".tab-btn").forEach((b) => b.addEventListener("click", () => {
+      store.tab = b.dataset.tab;
+      $$(".tab-btn").forEach((x) => x.classList.toggle("active", x === b));
+      $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${store.tab}`));
+      if (store.tab === "telemetry") renderChart();
+    }));
+    $("#btn-power").addEventListener("click", () => apply({ power: !cur().st.power }));
+    $("#btn-down").addEventListener("click", () => apply({ target: Math.max(16, cur().st.target - 0.5) }));
+    $("#btn-up").addEventListener("click", () => apply({ target: Math.min(30, cur().st.target + 0.5) }));
+    $$(".temp-presets .preset-chip").forEach((b) => b.addEventListener("click", () => apply({ target: Number(b.dataset.t) })));
+
+    $$(".qmin").forEach((b) => b.addEventListener("click", () => $("#t-mins").value = b.dataset.m));
+    $("#timer-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const m = Math.max(1, Number($("#t-mins").value) || 30);
+      cur().timers.push({ id: "t" + Date.now(), power: $("#t-action").value === "on", rem: m * 60 });
+      toast(`Đã đặt hẹn giờ ${m} phút`); renderAuto();
+    });
+    $("#btn-cancel-banner").addEventListener("click", () => { cur().timers.shift(); toast("Đã hủy hẹn giờ"); renderAuto(); });
+
+    $("#s-days").innerHTML = DAYS.map((l, i) => `<button type="button" class="day-chip active" data-d="${i}">${l}</button>`).join("");
+    $$("#s-days .day-chip").forEach((b) => b.addEventListener("click", () => b.classList.toggle("active")));
+    $("#btn-toggle-sched").addEventListener("click", () => $("#sched-form").hidden = !$("#sched-form").hidden);
+    $("#btn-close-sched").addEventListener("click", () => $("#sched-form").hidden = true);
+    $("#sched-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const days = $$("#s-days .day-chip.active").map((b) => Number(b.dataset.d));
+      if (!days.length) return toast("Chọn ít nhất 1 ngày");
+      cur().schedules.push({ id: "s"+Date.now(), name: $("#s-name").value.trim(), time: $("#s-time").value, days, enabled: true, power: $("#s-power").value === "on", mode: $("#s-mode").value, temp: Number($("#s-temp").value)||26 });
+      $("#sched-form").reset(); $("#sched-form").hidden = true; toast("Đã lưu lịch chạy"); renderAuto();
+    });
+
+    $$(".rbtn").forEach((b) => b.addEventListener("click", () => {
+      store.hours = Number(b.dataset.h);
+      $$(".rbtn").forEach((x) => { x.className = `${x===b?"btn-primary":"btn-secondary"} btn-sm rbtn`; });
+      renderChart();
+    }));
+
+    $("#btn-ins-tx").addEventListener("click", () => { $("#inspect-in").value = cur().tx; showInspect(cur().tx); });
+    $("#btn-ins-rx").addEventListener("click", () => { $("#inspect-in").value = cur().rx; showInspect(cur().rx); });
+    $("#btn-sq").addEventListener("click", () => { const h = toHex(buildQuery()); $("#inspect-in").value = h; showInspect(h); });
+    $("#btn-sc").addEventListener("click", () => { const h = toHex(buildCtrl(cur().st)); $("#inspect-in").value = h; showInspect(h); });
+    $("#inspect-form").addEventListener("submit", (e) => { e.preventDefault(); showInspect($("#inspect-in").value); });
+
+    const closeAdd = () => $("#add-modal").hidden = true;
+    $("#btn-open-add").addEventListener("click", () => $("#add-modal").hidden = false);
+    $("#btn-close-add").addEventListener("click", closeAdd);
+    $("#btn-cancel-add").addEventListener("click", closeAdd);
+    $("#add-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const id = "d" + Date.now();
+      const st = { power: false, mode: "cool", target: 25, fan: "auto", swing: "off", eco: false, turbo: false, sleep: false, display_on: true, beep: true, indoor: Number($("#n-in").value)||30, outdoor: Number($("#n-out").value)||35 };
+      store.devs.push({ id, name: $("#n-name").value.trim(), room: $("#n-room").value.trim(), conn: $("#n-conn").value, st, tx: toHex(buildQuery()), rx: toHex(buildC0(st, 0x03)), timers: [], schedules: [], hist: mkHist(25, false) });
+      store.activeId = id; e.target.reset(); closeAdd(); toast("Đã thêm máy lạnh"); render();
+    });
+
+    setInterval(() => {
+      $("#clock").textContent = new Date().toLocaleTimeString("vi-VN", { hour12: false });
+      let changed = false;
+      store.devs.forEach((d) => {
+        d.timers.forEach((t) => {
+          if (t.rem > 0) t.rem--;
+          if (t.rem === 0) { d.st.power = t.power; d.timers = d.timers.filter((x) => x.id !== t.id); changed = true; toast(`Hẹn giờ đã ${t.power?"bật":"tắt"} ${d.name}`); }
+        });
+      });
+      if (changed) render(); else if (cur().timers.length) renderAuto();
+    }, 1000);
+
+    setInterval(() => {
+      store.devs.forEach((d) => {
+        const s = d.st;
+        if (s.power && s.mode === "cool" && s.indoor > s.target) s.indoor = Number(Math.max(s.target, s.indoor - 0.1).toFixed(1));
+        else if (s.power && s.mode === "heat" && s.indoor < s.target) s.indoor = Number(Math.min(s.target, s.indoor + 0.1).toFixed(1));
+        else if (!s.power && s.indoor < s.outdoor - 2) s.indoor = Number((s.indoor + 0.1).toFixed(1));
+      });
+      if (!store.drag) render();
+    }, 8000);
+
+    render();
+  })();
+  </script>
+</body>
+</html>
